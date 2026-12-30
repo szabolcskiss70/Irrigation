@@ -6,5 +6,5 @@
 idf_component_register(
         SRCS csrc/lora.c
         INCLUDE_DIRS csrc
-	REQUIRES driver
+	PRIV_REQUIRES esp_driver_spi esp_driver_gpio
     )

@@ -13,4 +13,7 @@ else()
 	list(APPEND component_srcs "ssd1306_i2c_legacy.c")
 endif()
 
-idf_component_register(SRCS "${component_srcs}" PRIV_REQUIRES driver INCLUDE_DIRS ".")
+idf_component_register(SRCS "${component_srcs}"
+	REQUIRES driver esp_driver_i2c esp_driver_spi
+	PRIV_REQUIRES esp_driver_gpio
+	INCLUDE_DIRS ".")

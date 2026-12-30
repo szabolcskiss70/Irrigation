@@ -59,7 +59,6 @@
 
 
 #include "ssd1306.h"
-#include "font8x8_basic.h"
 
 #include "driver/pulse_cnt.h"
 
@@ -399,7 +398,6 @@ void init_channel(int ch, char* name, int GPIO, bool fix_preassure)
 	channels[ch].requested_ontime=30; //[min]
 	channels[ch].manual_mode=false;
 	channels[ch].assigned_pump=BOTH;
-	int suspend_cnt=0;
 }
 
 
@@ -505,14 +503,12 @@ void to_lower(const char *str, char *out_str)
 		{
 			while (fgets(buf_2read,sizeof(buf_2read), ptr_file)!=NULL) 	
 			{
-			 int msg_id;
-
 			 //msg_id =my_esp_mqtt_client_publish(mqtt_client, "FILE", buf_2read, 0, 0, 0);   //Qos=1; retain=0
 			 vTaskDelay(200 / portTICK_PERIOD_MS);
 					 
 			 if (strlen(buf_2send)+strlen(buf_2read)+2>sizeof(buf_2send)) 
 			 {
-				msg_id = my_esp_mqtt_client_publish(mqtt_client, "FILE", buf_2send, 0, 0, 0);   //Qos=1; retain=0
+				my_esp_mqtt_client_publish(mqtt_client, "FILE", buf_2send, 0, 0, 0);   //Qos=1; retain=0
 			    buf_2send[0]=0;
 			 }
 			 strcat(buf_2send,buf_2read);
@@ -637,7 +633,7 @@ bool compare_topic(char* par1, char* par2, char wilcarded_topic[5][32])
 	char *ptr1_slash;
 	char *ptr2_slash; 
 	int top_length1,top_length2;
-    memset(wilcarded_topic,0,sizeof(wilcarded_topic)*32);	
+    memset(wilcarded_topic,0,5 * sizeof(wilcarded_topic[0]));
 	do
 	{
 	 if (strcmp(ptr2,"#")==0) 
@@ -1153,7 +1149,7 @@ void switch_pump(bool on_state, T_pump_list assigned_pump)
   T_pump_switching_request pump_switching_request;
   pump_switching_request.state=on_state;
   pump_switching_request.assigned_pump=assigned_pump;
-  xQueueSend(pump_request_queue, &pump_switching_request, NULL);
+  xQueueSend(pump_request_queue, &pump_switching_request, 0);
   //xSemaphoreTake(pump_request_done_mutex, 5*100/portTICK_PERIOD_MS);
 }
 
@@ -1581,7 +1577,7 @@ bool param_CB(char* ltopic, char* ldata, bool MQTT,char wilcarded_topic[5][32])
 						Write_Msg_toDisplay(2,(char*)wifi_config.sta.password);
 						vTaskDelay(3*1000 / portTICK_PERIOD_MS);
 						esp_wifi_disconnect() ;
-						esp_wifi_set_config(ESP_IF_WIFI_STA, &wifi_config);
+						esp_wifi_set_config(WIFI_IF_STA, &wifi_config);
 						esp_wifi_set_storage(WIFI_STORAGE_FLASH); 
 						esp_wifi_connect();
 						sprintf(MQTT_BLE_answer,"PWD:%s",wifi_config.sta.password);
@@ -1778,7 +1774,7 @@ SAVE_NVS {}",
 VAL/TIME {} -query TIME\n\
 VAL/TEMP {} -query temperature sensor\n\
 VAL/PUMP {} -query pump status\n\
-VAL\KUT {}  -query low level switch",
+VAL/KUT {}  -query low level switch",
 
 "ACS71020/READ {0xhex_address}\n\
 ACS71020/WRITE {0xhex_address=0xhex_value}\n\
@@ -1802,7 +1798,7 @@ DUAL_MODE: {0:ONLY_SLAVE_RELAY| 1:CURR_PROTECTED| 2:VIA_LORA_FUNC| 3:CLONING}\n\
 
 "DEBUG/LOG/REDIRECT {ON|OFF} -switch redirecting log ON/OFF to file\n\
  DEBUG/LOG/LEVEL {x{,tag}} - set log level to x to TAG (1..5,*|(1..5))\n\
- DEBUG/LOG/ERASE - erase log file \n\ 
+ DEBUG/LOG/ERASE - erase log file \n\
  DEBUG {ERASE NVS|GET NEXT|VALVE CHECK} - erase NVS memory, get next irrigation time,valve check"
 };
 
@@ -1813,7 +1809,7 @@ DUAL_MODE: {0:ONLY_SLAVE_RELAY| 1:CURR_PROTECTED| 2:VIA_LORA_FUNC| 3:CLONING}\n\
 // 127: 0000 0000 0111 1111  slave
 
 
-bool help_CB(char* ltopic, char* ldata, bool MQTT,char *wilcarded_topic)
+bool help_CB(char* ltopic, char* ldata, bool MQTT,char wilcarded_topic[5][32])
 {//"LIFE" ,"FIRMWARE/#","CHANNEL/+/#"     ,"CMD/#" ,"VAL/#" ,"ACS71020/#"  ,"HELP" ,"PUMP/+/REQUEST","PARAM" ,"LIST","DEBUG","PUMP/+/PARAM/#"
  char *message="";
  if (strcmp(ldata,"LIFE")==0) 			message=HELP_msg[0];
@@ -1835,7 +1831,7 @@ my_esp_mqtt_client_publish(mqtt_client, "HELP/HELP", message, 0, 0, 0);   //Qos=
 					
 if(!MQTT) 
 {
- *message="HELP={FIRMWARE|CHANNEL|VAL|PUMP|PARAM|CMD|ACS71020|LIST|DEBUG|WIFI} show the available sub help\n\
+ message="HELP={FIRMWARE|CHANNEL|VAL|PUMP|PARAM|CMD|ACS71020|LIST|DEBUG|WIFI} show the available sub help\n\
  SAVE_NVS {} - save permanent data to NVS";
  sprintf(MQTT_BLE_answer,"%s", message); 
  }
@@ -1850,7 +1846,6 @@ T_MQTT_Sub_Callback *MQTT_Sub_Callbacks[]=  {LIFE_CB,FIRMWARE_CB,CHANNEL_CB,CMD_
 
 bool Process_EVENT_DATA(char* ltopic, char* ldata, bool MQTT)
 {
-	int msg_id;
 	char publish_topic[128];
 	char wilcarded_topic[5][32];
  
@@ -1859,7 +1854,7 @@ bool Process_EVENT_DATA(char* ltopic, char* ldata, bool MQTT)
 			{
               if (is_topic_equal(ltopic,subscribe_topics[i],MQTT,wilcarded_topic)) 
 			   {
-				bool ret=MQTT_Sub_Callbacks[i](ltopic,  ldata,  MQTT,wilcarded_topic);
+				MQTT_Sub_Callbacks[i](ltopic,  ldata,  MQTT,wilcarded_topic);
 				if (subscribe_topics[i][strlen(subscribe_topics[i])-1]=='#') sprintf(publish_topic,"%s","ANSWER");
 				else sprintf(publish_topic,"%s/answer",ltopic);
                 if (strlen(MQTT_BLE_answer)>0) my_esp_mqtt_client_publish(mqtt_client, publish_topic, MQTT_BLE_answer, 0, 0, 0);   //Qos=0; retain=0	
@@ -2680,7 +2675,7 @@ void mainTask(void *pvParameters){
 	if (running_pump_ID!=-1)
 	{
 		char message[32];   
-		float volume_rate_liter_per_min=measure_flowrate(running_pump_ID);
+		float volume_rate_liter_per_min=measure_flowrate();
 		 //xSemaphoreTakeRecursive(pump_array_mutex, portMAX_DELAY);
 	      //sprintf(message,"%0.1f l/min %0.1f l",volume_rate_liter_per_min,convertCNT2Liter(pump[running_pump_ID].daily_pump_flowmeter_counts-get_cnt_at_pump_start(running_pump_ID)));
           sprintf(message,"%0.1f l/min",volume_rate_liter_per_min);
@@ -2769,7 +2764,7 @@ void mainTask(void *pvParameters){
     }
 	else Write_Msg_toDisplay(1,"wait for SNTP sync.");
     
-	switch (check_pump_state(now))
+	switch (check_pump_state())
 	{
 	 case P_SUSPENDED:
 	      for(ch=0;ch<PARAM_VALUES[pCHANNEL_NUM];ch++) 
@@ -3011,7 +3006,8 @@ esp_err_t _http_event_handler_OTA(esp_http_client_event_t *evt)
 	case HTTP_EVENT_REDIRECT:
 	     ESP_LOGD(TAG, "HTTP_EVENT_REDIRECT");
          break;
-	   
+    default:
+        break;
     }
     return ESP_OK;
 }
@@ -3188,8 +3184,6 @@ void ota_update_task(void *pvParameter)
 void Load_general_data_from_NVS()
 {
     nvs_handle_t nvs_handle;
-	 int i,ch;
-	 size_t buf_len;
 	 int ret;
 	 long int intval;
 	 uint8_t uint8val;
@@ -3227,7 +3221,6 @@ void Erase_NVS()
 void Save_general_data_to_NVS()
 {
  nvs_handle_t  nvs_handle;
-	int i;
     if(nvs_open("my_NVS", NVS_READWRITE, &nvs_handle)!=ESP_OK) ESP_LOGI(TAG, "NVS OPEN FAILED");
 		
    // TEST_ESP_OK(nvs_erase_all(nvs_handle));
@@ -3250,7 +3243,6 @@ void Load_data_from_NVS()
 	 int i,ch;
 	 size_t buf_len;
 	 int ret;
-	 long int intval;
     if((ret=nvs_open("my_NVS", NVS_READWRITE, &nvs_handle))!=ESP_OK) ESP_LOGI(TAG, "NVS open failed. %d",ret);
 	
     for (ch=0;ch<PARAM_VALUES[pPUMP_NUM] ;ch++)
@@ -3629,14 +3621,6 @@ static void ble_app_on_sync(void) {
     ESP_LOGI(TAG, "Advertising started");
 }*/
 
-static void ble_app_on_reset(int reason) {
-    ESP_LOGE(TAG, "Reset; reason=%d", reason);
-}
-
-
-
-
-
 uint8_t ble_addr_type;
 void ble_app_advertise(void);
 
@@ -3647,7 +3631,6 @@ static int device_write(uint16_t conn_handle, uint16_t attr_handle, struct ble_g
   
     //char * data = (char *)ctxt->om->om_data;
 	int intvalue=0;
-	char strvalue[64];
 	char ltopic[128];
 	char ldata[128];
 	char* strdata;
@@ -3691,7 +3674,7 @@ static int device_write(uint16_t conn_handle, uint16_t attr_handle, struct ble_g
 		Write_Msg_toDisplay(2,(char*)wifi_config.sta.password);
 		vTaskDelay(3*1000 / portTICK_PERIOD_MS);
         esp_wifi_disconnect() ;
-        esp_wifi_set_config(ESP_IF_WIFI_STA, &wifi_config);
+        esp_wifi_set_config(WIFI_IF_STA, &wifi_config);
 		esp_wifi_set_storage(WIFI_STORAGE_FLASH); 
         esp_wifi_connect();
 		sprintf(MQTT_BLE_answer,"PWD:%s",wifi_config.sta.password);
@@ -3701,7 +3684,15 @@ static int device_write(uint16_t conn_handle, uint16_t attr_handle, struct ble_g
         Save_data_to_NVS();
 		sprintf(MQTT_BLE_answer,"SAVE_NVS:%s","Done");
     }
-	else if (Process_EVENT_DATA(ltopic,ldata, false)) {ble_gatts_notify_custom(conn_handle, ctxt->chr->val_handle, "Done");}
+	else if (Process_EVENT_DATA(ltopic,ldata, false)) {
+        struct os_mbuf *notification = ble_hs_mbuf_from_flat("Done", 4);
+        if (notification == NULL) {
+            ESP_LOGE(TAG, "Failed to allocate BLE notification");
+        } else {
+            int rc = ble_gatts_notify_custom(conn_handle, attr_handle, notification);
+            if (rc != 0) ESP_LOGE(TAG, "BLE notification failed: %d", rc);
+        }
+    }
     else{
         printf("Data from the client: %.*s\n", ctxt->om->om_len, ctxt->om->om_data);
 		sprintf(MQTT_BLE_answer,"Data from the client: %.*s\n", ctxt->om->om_len, ctxt->om->om_data);
@@ -3914,7 +3905,8 @@ void app_main()
   
 	switch (PARAM_VALUES[pPUMP_NUM] )
 	{ 
-	  case 2: init_single_pump(1,GPIO_OUTPUT_PUMP_2,-1,-1,false,false,PARAM_VALUES[pACS71020_ADDRESS],PARAM_VALUES[pDUAL_MODE] & (1<<CURR_PROTECTED)); 
+	  case 2: init_single_pump(1,GPIO_OUTPUT_PUMP_2,-1,-1,false,false,PARAM_VALUES[pACS71020_ADDRESS],PARAM_VALUES[pDUAL_MODE] & (1<<CURR_PROTECTED));
+	          __attribute__((fallthrough));
 	  case 1: init_single_pump(0,GPIO_OUTPUT_PUMP_1,ISOLATED_INPUT_PUMP_1,ISOLATED_INPUT_2,true,true,PARAM_VALUES[pACS71020_ADDRESS],true); 
 			  break;
 	  default: break;
@@ -3925,7 +3917,9 @@ void app_main()
 	switch (PARAM_VALUES[pCHANNEL_NUM] )
 	{
       case 3: init_channel(2,"CH2",GPIO_OUTPUT_OUT_4,true);
+              __attribute__((fallthrough));
 	  case 2: init_channel(1,"CH1",GPIO_OUTPUT_OUT_3,false);
+	          __attribute__((fallthrough));
 	  case 1: init_channel(0,"CH0",GPIO_OUTPUT_OUT_2,true);	
 			  break;
 	  default: break;

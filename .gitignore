@@ -4,4 +4,5 @@
 build/*
 !build/irrigation.bin
 sdkconfig.old
+managed_components/
 

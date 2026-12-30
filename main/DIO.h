@@ -8,8 +8,7 @@
 
 #include "mcp23018.h"
 
-// I2C driver
-#include "driver/i2c.h"
+#include "driver/gpio.h"
 
 // Error library
 #include "esp_err.h"

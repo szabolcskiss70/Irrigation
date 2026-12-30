@@ -177,17 +177,17 @@ void task_rx(void *p)
 			}
 			else if (sscanf((char*)lora_receive_buf,"IRRSRETI_%lu_%d:%d",&tick,&length,&intval)==3)
 			{
-			 xQueueSend(lora_ans_evt_queue_INT, &intval, NULL);
+			 xQueueSend(lora_ans_evt_queue_INT, &intval, 0);
 			}
 			else if (sscanf((char*)lora_receive_buf,"IRRSRETF_%lu_%d:%f",&tick,&length,&floatval)==3)
 			{
-			 xQueueSend(lora_ans_evt_queue_FLOAT, &floatval, NULL);
+			 xQueueSend(lora_ans_evt_queue_FLOAT, &floatval, 0);
 			}
 			else if (sscanf((char*)lora_receive_buf,"IRRSRETB_%lu_%d",&tick,&length)==2)
 			{
     			xSemaphoreTakeRecursive(pump_array_mutex, portMAX_DELAY);
 				    char *ptr0,*ptr1,*ptr2;
-					ptr0=&lora_receive_buf;
+					ptr0=(char *)lora_receive_buf;
 					int payload_length=0;
 					if ((ptr1=strchr((char*)lora_receive_buf,'_'))!=NULL)
 					{
@@ -200,7 +200,7 @@ void task_rx(void *p)
 
 
 				xSemaphoreGiveRecursive(pump_array_mutex);
-				xQueueSend(lora_ans_evt_queue_INT, &payload_length, NULL);
+				xQueueSend(lora_ans_evt_queue_INT, &payload_length, 0);
 			}
 
 		

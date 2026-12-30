@@ -15,8 +15,8 @@
 
 
 // File names
-static const char *LOG_FILE = "/spiflash/log.txt";
-static const char *IRR_FILE = "/spiflash/irr.txt";
+#define LOG_FILE "/spiflash/log.txt"
+#define IRR_FILE "/spiflash/irr.txt"
 
 void Mount_my_Filesystem(char *partition);
 void read_log(const char* filename);

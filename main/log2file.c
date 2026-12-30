@@ -15,12 +15,6 @@ static const char *base_path = "/spiflash";
 
 
 
-// Function to dump contents of a directory
-static void list_dir(const char *path);
-
-// Best effort recursive function to clean a directory
-static void clean_dir(const char *path);
-// 
 wl_handle_t Mount_Filesystem(char* partition_name)
 {
     ESP_LOGI(TAG, "Mounting FAT filesystem");
@@ -85,7 +79,7 @@ long getfilesize(const char *filename)
     return -1;
 }
 
-void stat_file(char * filename)
+void stat_file(const char *filename)
 {
     struct stat info;
     // We have to use `stat` instead of `fstat`, because `fstat` currently isn't fully supported
@@ -137,56 +131,6 @@ void ReadFromFile2()
 
 
 
-void list_dir(const char *path)
-{
-    ESP_LOGI(TAG, "Listing files in %s:", path);
-
-    DIR *dir = opendir(path);
-    if (!dir) {
-        ESP_LOGE(TAG, "Failed to open directory: %s", strerror(errno));
-        return;
-    }
-
-    printf("%s:\n", path);
-    struct dirent *entry;
-    while ((entry = readdir(dir)) != NULL) {
-        printf(
-            "    %s: %s\n",
-            (entry->d_type == DT_DIR)
-                ? "directory"
-                : "file     ",
-            entry->d_name
-        );
-    }
-
-    closedir(dir);
-}
-
-void clean_dir(const char *path)
-{
-    ESP_LOGI(TAG, "Deleting everything in %s:", path);
-
-    DIR *dir = opendir(path);
-    if (!dir) {
-        ESP_LOGE(TAG, "Failed to open directory: %s", strerror(errno));
-        return;
-    }
-
-    struct dirent *entry;
-    while ((entry = readdir(dir)) != NULL) {
-        char full_path[64] = {0};
-        snprintf(full_path, sizeof(full_path), "%.20s/%.40s", path, entry->d_name);
-        if (entry->d_type == DT_DIR)
-            clean_dir(full_path);
-        if (remove(full_path) != 0) {
-            ESP_LOGE(TAG, "Failed to remove %s: %s", full_path, strerror(errno));
-        }
-    }
-
-    closedir(dir);
-}
-
-
 void Mount_my_Filesystem(char *partition)
 {
   static bool FSmounted=false;
@@ -204,7 +148,6 @@ void Mount_my_Filesystem(char *partition)
 void append_log(const char* filename,const char *format, ...)
 {
   va_list arg;
-  int done;
   char *buffer=calloc(1,1024);
 
                 char strftime_buf[64];
@@ -215,7 +158,7 @@ void append_log(const char* filename,const char *format, ...)
 				strftime(strftime_buf, sizeof(strftime_buf), "%c", &timeinfo);
   sprintf(buffer,"%s:",strftime_buf);
   va_start (arg, format);
-  done = vsprintf (buffer+strlen(buffer), format, arg);
+  vsprintf (buffer+strlen(buffer), format, arg);
   va_end (arg);
   Mount_my_Filesystem("user_fs");
   int handle = open(filename, O_RDWR |O_CREAT| O_APPEND , 0);
@@ -230,7 +173,7 @@ void read_log(const char* filename)
 char buf[128] = {0};    
 Mount_my_Filesystem("user_fs");
 int handle2=open(filename, O_RDONLY , 0);
-int readed=ReadFromFile(handle2,buf,sizeof(buf)-1);
+ReadFromFile(handle2,buf,sizeof(buf)-1);
 close(handle2);
 ESP_LOGI("TEST","readed:%s",buf);
 }
