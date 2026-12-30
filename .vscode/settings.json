@@ -7,7 +7,10 @@
   ],
   "idf.toolsPathWin": "C:\\Espressif",
   "idf.customExtraVars": {
-    "IDF_TARGET": "esp32"
+    "IDF_TARGET": "esp32",
+    "IDF_PATH": "C:\\Users\\kisss\\TuyaOpenIDE\\TuyaOpenSDK\\platform\\ESP32\\esp-idf",
+    "IDF_TOOLS_PATH": "C:\\Espressif",
+    "IDF_PYTHON_ENV_PATH": "C:\\Users\\kisss\\TuyaOpenIDE\\TuyaOpenSDK\\platform\\ESP32\\.espressif\\python_env\\idf5.4_py3.12_env"
   },
   "idf.flashType": "UART",
   "idf.portWin": "COM3",
@@ -38,5 +41,11 @@
     "tuple": "c",
     "type_traits": "c"
   },
-  "idf.currentSetup": "C:\\esp\\v5.4\\esp-idf"
+  "idf.currentSetup": "C:\\Users\\kisss\\TuyaOpenIDE\\TuyaOpenSDK\\platform\\ESP32\\esp-idf",
+  "clangd.path": "C:\\Espressif\\tools\\esp-clang\\esp-18.1.2_20240912\\esp-clang\\bin\\clangd.exe",
+  "clangd.arguments": [
+    "--background-index",
+    "--query-driver=**",
+    "--compile-commands-dir=c:\\esp\\Projects\\Irrigation\\build"
+  ]
 }

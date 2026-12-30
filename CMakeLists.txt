@@ -10,7 +10,7 @@ cmake_minimum_required(VERSION 3.16)
 
 
 
-set(PROJECT_VER "1.0.1.97")
+set(PROJECT_VER "1.0.1.98")
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(irrigation)
