@@ -12,7 +12,7 @@ dependencies:
   idf:
     source:
       type: idf
-    version: 6.1.0
+    version: 6.1.1
 direct_dependencies:
 - espressif/mqtt
 manifest_hash: 2303588ded05f2c1440a1a8ea855da439fc5f605c631200bb421fb57387c0488
