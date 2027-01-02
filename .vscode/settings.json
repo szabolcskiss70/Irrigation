@@ -12,6 +12,7 @@
     "IDF_TOOLS_PATH": "C:\\Espressif",
     "IDF_PYTHON_ENV_PATH": "C:\\Users\\kisss\\TuyaOpenIDE\\TuyaOpenSDK\\platform\\ESP32\\.espressif\\python_env\\idf5.4_py3.12_env"
   },
+  "idf.buildPath": "${workspaceFolder}/build_tuya",
   "idf.flashType": "UART",
   "idf.portWin": "COM3",
   "files.associations": {

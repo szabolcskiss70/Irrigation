@@ -3,6 +3,9 @@
 
 build/*
 !build/irrigation.bin
+build_tuya/
+tuya/.build/
+tuya/dist/
 sdkconfig.old
 managed_components/
 

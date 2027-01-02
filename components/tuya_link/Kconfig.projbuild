@@ -1,0 +1,16 @@
+menu "Irrigation Tuya"
+
+    config IRRIGATION_TUYA_PRODUCT_ID
+        string "Tuya product ID (PID)"
+        default ""
+        help
+            Leave empty to keep the original Irrigation Wi-Fi handling with Tuya disabled.
+            Tuya also needs the UUID/AuthKey stored with the serial command
+            "auth <uuid> <authkey>".
+
+    config IRRIGATION_TUYA_COMMAND_DPID
+        int "String DP ID carrying TOPIC=DATA commands"
+        range 1 255
+        default 101
+
+endmenu

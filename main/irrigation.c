@@ -13,6 +13,7 @@
 #include "nvs_flash.h"
 
 #include <time.h>
+#include <ctype.h>
 #include <sys/time.h>
 #include "freertos/event_groups.h"
 #include "esp_attr.h"
@@ -82,6 +83,8 @@
 #include "pump_params.h"
 #include "DIO.h"
 #include "log2file.h"
+#include "tuya_command.h"
+#include "tuya_link.h"
 
 
 /* The examples use WiFi configuration that you can set via project configuration menu
@@ -803,6 +806,24 @@ void reboot_WIFI_STICK()
 }
 
 
+/* Applies the SSID/password typed in through MQTT, LoRa, Tuya or BLE. */
+static void apply_wifi_credentials(void)
+{
+	if (tuya_link_is_active()) {
+		char ssid[sizeof(wifi_config.sta.ssid) + 1] = {0};
+		char password[sizeof(wifi_config.sta.password) + 1] = {0};
+		memcpy(ssid, wifi_config.sta.ssid, sizeof(wifi_config.sta.ssid));
+		memcpy(password, wifi_config.sta.password, sizeof(wifi_config.sta.password));
+		tuya_link_set_wifi(ssid, password);
+		return;
+	}
+	esp_wifi_disconnect();
+	esp_wifi_set_config(WIFI_IF_STA, &wifi_config);
+	esp_wifi_set_storage(WIFI_STORAGE_FLASH);
+	esp_wifi_connect();
+}
+
+
  
 
 
@@ -994,7 +1015,7 @@ bool DEBUG_CB(char* ltopic, char* ldata, bool MQTT,char wilcarded_topic[5][32])
 	 append_log(LOG_FILE,"New log%d",1);
 	 strcpy(MQTT_BLE_answer,"LOG erased");
 	}
-	else if ((strcmp(wilcarded_topic[0],"LOG/LEVEL")==0) && ((items=sscanf(ldata,"%d,%s",&log_level,log_tag)>=1)) &&  (log_level<=5) &&  (log_level>=0)) 
+	else if ((strcmp(wilcarded_topic[0],"LOG/LEVEL")==0) && ((items=sscanf(ldata,"%d,%31s",&log_level,log_tag)>=1)) &&  (log_level<=5) &&  (log_level>=0)) 
 	{
 		if (items==1) strcpy(log_tag,"*");
 		esp_log_level_set(log_tag, log_level);
@@ -1576,10 +1597,7 @@ bool param_CB(char* ltopic, char* ldata, bool MQTT,char wilcarded_topic[5][32])
 						Write_Msg_toDisplay(1,(char*)wifi_config.sta.ssid);
 						Write_Msg_toDisplay(2,(char*)wifi_config.sta.password);
 						vTaskDelay(3*1000 / portTICK_PERIOD_MS);
-						esp_wifi_disconnect() ;
-						esp_wifi_set_config(WIFI_IF_STA, &wifi_config);
-						esp_wifi_set_storage(WIFI_STORAGE_FLASH); 
-						esp_wifi_connect();
+						apply_wifi_credentials();
 						sprintf(MQTT_BLE_answer,"PWD:%s",wifi_config.sta.password);
 				   }
 				  else
@@ -1846,7 +1864,7 @@ T_MQTT_Sub_Callback *MQTT_Sub_Callbacks[]=  {LIFE_CB,FIRMWARE_CB,CHANNEL_CB,CMD_
 
 bool Process_EVENT_DATA(char* ltopic, char* ldata, bool MQTT)
 {
-	char publish_topic[128];
+	char publish_topic[128] = "ANSWER";
 	char wilcarded_topic[5][32];
  
             *MQTT_BLE_answer=0;
@@ -1865,6 +1883,61 @@ bool Process_EVENT_DATA(char* ltopic, char* ldata, bool MQTT)
 			my_esp_mqtt_client_publish(mqtt_client, publish_topic, "Unknown command", 0, 0, 0);   //Qos=1; retain=1
 			if(!MQTT) sprintf(MQTT_BLE_answer,"%s {%s}", "Unknown command",ltopic);
 			return false;
+}
+
+bool irrigation_process_tuya_command(const char *command)
+{
+	char topic[32];
+	char data[128] = {0};
+	const char *separator;
+	size_t topic_length;
+	size_t data_length;
+
+	if (command == NULL || mqtt_ble_mutex == NULL) {
+		ESP_LOGE(TAG, "Tuya command rejected: input or command handler unavailable");
+		return false;
+	}
+
+	separator = strchr(command, '=');
+	if (separator == NULL) {
+		ESP_LOGE(TAG, "Tuya command rejected: expected TOPIC=DATA");
+		return false;
+	}
+
+	topic_length = separator - command;
+	data_length = strnlen(separator + 1, sizeof(data));
+	if (topic_length == 0 || topic_length >= sizeof(topic) || data_length >= sizeof(data)) {
+		ESP_LOGE(TAG, "Tuya command rejected: topic or data too long");
+		return false;
+	}
+
+	for (size_t i = 0; i < topic_length; ++i) {
+		unsigned char ch = (unsigned char)command[i];
+		if (ch < 32 || ch >= 127) {
+			ESP_LOGE(TAG, "Tuya command rejected: invalid topic");
+			return false;
+		}
+		topic[i] = (char)toupper(ch);
+	}
+	topic[topic_length] = '\0';
+	memcpy(data, separator + 1, data_length);
+
+	if ((strcmp(topic, "FIRMWARE/VERSION") == 0 && data_length >= sizeof(new_Firmware_version)) ||
+	    (strcmp(topic, "PARAM/MAIN_TOPIC") == 0 && data_length >= sizeof(maintopic))) {
+		ESP_LOGE(TAG, "Tuya command rejected: data too long for topic");
+		return false;
+	}
+
+	if (xSemaphoreTake(mqtt_ble_mutex, portMAX_DELAY) != pdTRUE) {
+		ESP_LOGE(TAG, "Tuya command rejected: command lock unavailable");
+		return false;
+	}
+	bool matched = Process_EVENT_DATA(topic, data, false);
+	xSemaphoreGive(mqtt_ble_mutex);
+	if (!matched) {
+		ESP_LOGW(TAG, "Tuya command rejected: unknown topic");
+	}
+	return matched;
 }
 	
   
@@ -2262,6 +2335,53 @@ void initialise_wifi(void)
 		 ESP_LOGI(TAG, "ESP restart");
 		 esp_restart();
 	}
+}
+
+
+/* Wi-Fi events while the Tuya network manager owns the station: it reconnects
+ * by itself, so only the Irrigation services are started and stopped here. */
+static void tuya_wifi_event_handler(void* arg, esp_event_base_t event_base,
+                                int32_t event_id, void* event_data)
+{
+	static bool mqtt_started = false;
+
+	if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+		xEventGroupClearBits(s_wifi_event_group, WIFI_CONNECTED_BIT | MQTT_CONNECTED_BIT);
+		if (mqtt_started) {
+			esp_mqtt_client_stop(mqtt_client);
+			mqtt_started = false;
+			mqtt_connected = 0;
+		}
+		esp_sntp_stop();
+		if (++wifi_retry_count >= 100) {
+			wifi_retry_count = 0;
+			reboot_WIFI_STICK();
+		}
+	} else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
+		wifi_retry_count = 0;
+		if (!esp_sntp_enabled()) app_main_SNTP();
+		if (!mqtt_started) {
+			if (mqtt_client == NULL) mqtt_app_start();
+			else esp_mqtt_client_start(mqtt_client);
+			mqtt_started = true;
+		}
+		xEventGroupSetBits(s_wifi_event_group, WIFI_CONNECTED_BIT);
+	}
+}
+
+
+void initialise_wifi_tuya(void)
+{
+	Write_Msg_toDisplay(0,"Tuya WIFI...");
+	s_wifi_event_group = xEventGroupCreate();
+
+	if (!tuya_link_start(app_desc->version)) {
+		ESP_LOGE(TAG, "Tuya start failed, continuing offline");
+		return;
+	}
+	ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, &tuya_wifi_event_handler, NULL));
+	ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &tuya_wifi_event_handler, NULL));
+	/* No connect timeout here: the device may be waiting to be paired. */
 }
 
 
@@ -3673,10 +3793,7 @@ static int device_write(uint16_t conn_handle, uint16_t attr_handle, struct ble_g
 		Write_Msg_toDisplay(1,(char*)wifi_config.sta.ssid);
 		Write_Msg_toDisplay(2,(char*)wifi_config.sta.password);
 		vTaskDelay(3*1000 / portTICK_PERIOD_MS);
-        esp_wifi_disconnect() ;
-        esp_wifi_set_config(WIFI_IF_STA, &wifi_config);
-		esp_wifi_set_storage(WIFI_STORAGE_FLASH); 
-        esp_wifi_connect();
+		apply_wifi_credentials();
 		sprintf(MQTT_BLE_answer,"PWD:%s",wifi_config.sta.password);
     }
     else if (strcmp(strdata, "SAVE_NVS")==0)
@@ -3842,6 +3959,8 @@ void init_BLE()
 
 void app_main()
 {
+	/* mbedTLS is built with THREADING_ALT for Tuya; install mutexes before any TLS use. */
+	tuya_link_tls_init();
 	app_desc = esp_app_get_description();
 	ESP_LOGI(TAG, "[APP] Startup..");
     ESP_LOGI(TAG, "[APP] Free memory: %lu bytes", esp_get_free_heap_size());
@@ -4025,7 +4144,12 @@ void app_main()
 
 	
 
-    if (PARAM_VALUES[pRUN_MODE]  & (1<<USE_WIFI)) initialise_wifi();
+    if (PARAM_VALUES[pRUN_MODE]  & (1<<USE_WIFI))
+	{
+		/* Tuya owns Wi-Fi only when it is configured and licensed. */
+		if (tuya_link_prepare(irrigation_process_tuya_command)) initialise_wifi_tuya();
+		else initialise_wifi();
+	}
 
 	if (getfilesize(LOG_FILE)>1E6) remove(LOG_FILE);
 	if (getfilesize(IRR_FILE)>0.5E6) remove(IRR_FILE);
